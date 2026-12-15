@@ -13,26 +13,38 @@ enum TransferFormat: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .cloudOTPEncrypted:
-            return "CloudOTP 加密备份 (.cloudotp)"
+            return L10n.text("CloudOTP 加密备份 (.cloudotp)", "CloudOTP Encrypted Backup (.cloudotp)")
         case .twoFAS:
-            return "2FAS 兼容格式 (.2fas)"
+            return L10n.text("2FAS 兼容格式 (.2fas)", "2FAS Compatible Format (.2fas)")
         case .otpauthList:
-            return "标准 otpauth:// 链接列表 (.txt)"
+            return L10n.text("标准 otpauth:// 链接列表 (.txt)", "Standard otpauth:// URI List (.txt)")
         case .googleMigrationURI:
-            return "Google Authenticator 迁移码"
+            return L10n.text("Google Authenticator 迁移码", "Google Authenticator Migration URI")
         }
     }
 
     var subtitle: String {
         switch self {
         case .cloudOTPEncrypted:
-            return "AES-256-GCM 密码加密，完整保留分组、排序、收藏与图标"
+            return L10n.text(
+                "AES-256-GCM 密码加密，完整保留分组、排序、收藏与图标",
+                "AES-256-GCM encrypted, preserving folders, order, favorites, and icons"
+            )
         case .twoFAS:
-            return "兼容 2FAS Authenticator v4 明文及密码加密备份"
+            return L10n.text(
+                "兼容 2FAS Authenticator v4 明文及密码加密备份",
+                "Compatible with 2FAS Authenticator v4 plain and encrypted backups"
+            )
         case .otpauthList:
-            return "兼容 Ente Auth、Bitwarden、Raivo、1Password 等通用工具"
+            return L10n.text(
+                "兼容 Ente Auth、Bitwarden、Raivo、1Password 等通用工具",
+                "Compatible with Ente Auth, Bitwarden, Raivo, 1Password, and more"
+            )
         case .googleMigrationURI:
-            return "生成或识别 Google 身份验证器批量转移二维码"
+            return L10n.text(
+                "生成或识别 Google 身份验证器批量转移二维码",
+                "Generate or import Google Authenticator batch transfer URIs"
+            )
         }
     }
 
@@ -66,13 +78,19 @@ enum MultiFormatImporterExporter {
         var errorDescription: String? {
             switch self {
             case .passwordRequired(let formatName):
-                return "该 \(formatName) 备份文件受密码保护，请输入解密密码"
+                return L10n.text(
+                    "该 \(formatName) 备份文件受密码保护，请输入解密密码",
+                    "This \(formatName) backup is password-protected. Please enter the password."
+                )
             case .invalid2FASPayload:
-                return "2FAS 备份数据损坏或解密密码错误"
+                return L10n.text("2FAS 备份数据损坏或解密密码错误", "Corrupted 2FAS backup or incorrect decryption password")
             case .emptyAccountList:
-                return "未在文件中找到可导入的 2FA 账号"
+                return L10n.text("未在文件中找到可导入的 2FA 账号", "No importable 2FA accounts found in the file")
             case .unrecognizedFormat:
-                return "无法识别的文件格式（支持 .cloudotp、.2fas、otpauth:// 文本及 Google 迁移码）"
+                return L10n.text(
+                    "无法识别的文件格式（支持 .cloudotp、.2fas、otpauth:// 文本及 Google 迁移码）",
+                    "Unrecognized file format (supports .cloudotp, .2fas, otpauth:// text, and Google migration URIs)"
+                )
             }
         }
     }
@@ -91,14 +109,20 @@ enum MultiFormatImporterExporter {
                 }
                 let payloads = try CloudBackupService.shared.decryptBackupData(data, password: password)
                 guard !payloads.isEmpty else { throw TransferError.emptyAccountList }
-                return ImportBatchResult(detectedFormatName: "CloudOTP 加密备份", payloads: payloads)
+                return ImportBatchResult(
+                    detectedFormatName: L10n.text("CloudOTP 加密备份", "CloudOTP Encrypted Backup"),
+                    payloads: payloads
+                )
             }
 
             // 2. 检测是否为 2FAS `.2fas` 备份格式（含 `services` 或 `servicesEncrypted`）
             if probe["services"] != nil || probe["servicesEncrypted"] != nil || probe["schemaVersion"] != nil {
                 let payloads = try parse2FASData(data, password: password)
                 guard !payloads.isEmpty else { throw TransferError.emptyAccountList }
-                return ImportBatchResult(detectedFormatName: "2FAS 备份", payloads: payloads)
+                return ImportBatchResult(
+                    detectedFormatName: L10n.text("2FAS 备份", "2FAS Backup"),
+                    payloads: payloads
+                )
             }
         }
 
@@ -107,7 +131,10 @@ enum MultiFormatImporterExporter {
         jsonDecoder.dateDecodingStrategy = .iso8601
         if let directPayloads = try? jsonDecoder.decode([OTPAccountPayload].self, from: data),
            !directPayloads.isEmpty {
-            return ImportBatchResult(detectedFormatName: "JSON 账号列表", payloads: directPayloads)
+            return ImportBatchResult(
+                detectedFormatName: L10n.text("JSON 账号列表", "JSON Account List"),
+                payloads: directPayloads
+            )
         }
 
         // 4. 检测文本格式（`otpauth://` 或 `otpauth-migration://` 列表）
@@ -115,7 +142,9 @@ enum MultiFormatImporterExporter {
             if let payloads = try? OTPURIParser.parseAny(text), !payloads.isEmpty {
                 let isGoogle = text.lowercased().contains("otpauth-migration://")
                 return ImportBatchResult(
-                    detectedFormatName: isGoogle ? "Google Authenticator 迁移数据" : "otpauth:// 链接列表",
+                    detectedFormatName: isGoogle
+                        ? L10n.text("Google Authenticator 迁移数据", "Google Authenticator Migration")
+                        : L10n.text("otpauth:// 链接列表", "otpauth:// URI List"),
                     payloads: payloads
                 )
             }

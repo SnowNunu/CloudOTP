@@ -1,6 +1,8 @@
 # CloudOTP — 支持 iCloud 同步与端到端加密备份的 iOS 2FA 验证器
 
-**CloudOTP** 是一款基于原生 **SwiftUI + SwiftData + CloudKit + CryptoKit** 构建的 iOS / iPadOS 双因素认证 (2FA) 应用，兼顾多设备实时同步与离线加密容灾备份。
+**简体中文** | [English](README_EN.md)
+
+**CloudOTP** 是一款基于原生 **SwiftUI + SwiftData + CloudKit + CryptoKit** 构建的 iOS / iPadOS 双因素认证 (2FA) 应用，支持中英双语切换，兼顾多设备实时同步与离线加密容灾备份。
 
 ---
 
@@ -23,6 +25,7 @@
 4. **全场景扫码与多格式批量迁移**
    - **真机相机实时扫码** + **相册截图二维码识别**（CoreImage + Vision 双引擎）+ **剪贴板 / URL Scheme (`otpauth://`) 唤起导入**。
    - 完整兼容 **Google Authenticator 批量转移二维码 (`otpauth-migration://` Protobuf 双向编解码)**、**2FAS (`.2fas` 明文与加密备份)**、**标准 `otpauth://` 文本列表** 及 **`.cloudotp` 加密备份**。
+   - **完整中英双语本地化 (`zh-Hans` / `en`)**：自动跟随 iOS 系统语言，亦可在“安全与设置 -> 界面语言”中无需重启实时切换中英文。
 
 ---
 

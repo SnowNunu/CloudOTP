@@ -200,14 +200,24 @@ struct OTPAccountCardView: View {
                 Button {
                     withAnimation { isRevealedTemporarily.toggle() }
                 } label: {
-                    Label(isRevealedTemporarily ? "隐藏验证码" : "显示验证码", systemImage: isRevealedTemporarily ? "eye.slash" : "eye")
+                    Label(
+                        isRevealedTemporarily
+                            ? L10n.text("隐藏验证码", "Hide Code")
+                            : L10n.text("显示验证码", "Reveal Code"),
+                        systemImage: isRevealedTemporarily ? "eye.slash" : "eye"
+                    )
                 }
             }
 
             Button {
                 onToggleFavorite()
             } label: {
-                Label(account.isFavorite ? "取消收藏" : "设为收藏", systemImage: account.isFavorite ? "star.slash" : "star")
+                Label(
+                    account.isFavorite
+                        ? L10n.text("取消收藏", "Remove Favorite")
+                        : L10n.text("设为收藏", "Add to Favorites"),
+                    systemImage: account.isFavorite ? "star.slash" : "star"
+                )
             }
 
             Button {

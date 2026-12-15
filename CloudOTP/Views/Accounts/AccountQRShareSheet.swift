@@ -18,12 +18,12 @@ struct AccountQRShareSheet: View {
     @State private var copiedURI = false
 
     init(singlePayload: OTPAccountPayload) {
-        self.sheetTitle = "账号迁移二维码"
+        self.sheetTitle = L10n.text("账号迁移二维码", "Account Transfer QR")
         let uri = OTPURIParser.buildStandardURI(from: singlePayload)
         let title = singlePayload.issuer.isEmpty ? singlePayload.accountName : singlePayload.issuer
         self.pages = [
             QRPage(
-                title: title.isEmpty ? "2FA 账号" : title,
+                title: title.isEmpty ? L10n.text("2FA 账号", "2FA Account") : title,
                 subtitle: singlePayload.accountName,
                 uri: uri
             )
@@ -31,7 +31,7 @@ struct AccountQRShareSheet: View {
     }
 
     init(googleMigrationPayloads: [OTPAccountPayload]) {
-        self.sheetTitle = "Google Authenticator 转移码"
+        self.sheetTitle = L10n.text("Google Authenticator 转移码", "Google Authenticator Transfer QR")
         let chunkSize = 8
         var builtPages: [QRPage] = []
         let totalBatches = max(1, Int(ceil(Double(googleMigrationPayloads.count) / Double(chunkSize))))
@@ -42,8 +42,14 @@ struct AccountQRShareSheet: View {
             if let uri = try? OTPURIParser.buildGoogleMigrationURI(from: slice) {
                 builtPages.append(
                     QRPage(
-                        title: "第 \(batchIndex + 1) / \(totalBatches) 组迁移二维码",
-                        subtitle: "包含 \(slice.count) 个账号（使用另一台设备的扫码导入扫描）",
+                        title: L10n.text(
+                            "第 \(batchIndex + 1) / \(totalBatches) 组迁移二维码",
+                            "Transfer QR \(batchIndex + 1) of \(totalBatches)"
+                        ),
+                        subtitle: L10n.text(
+                            "包含 \(slice.count) 个账号（使用另一台设备的扫码导入扫描）",
+                            "Contains \(slice.count) account(s) — scan from another device"
+                        ),
                         uri: uri
                     )
                 )
@@ -106,7 +112,9 @@ struct AccountQRShareSheet: View {
                                     }
                                 } label: {
                                     Label(
-                                        copiedURI ? "已复制迁移链接" : "复制原始链接",
+                                        copiedURI
+                                            ? L10n.text("已复制迁移链接", "Copied Transfer URI")
+                                            : L10n.text("复制原始链接", "Copy Raw URI"),
                                         systemImage: copiedURI ? "checkmark.circle.fill" : "doc.on.doc"
                                     )
                                     .font(.subheadline.weight(.medium))

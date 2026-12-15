@@ -132,12 +132,24 @@ struct CameraQRScannerSheet: View {
                 .font(.system(size: 56))
                 .foregroundStyle(Color.accentColor)
 
-            Text(cameraPermissionDenied ? "未开启相机权限" : "当前设备无可用物理相机")
-                .font(.title3.weight(.semibold))
+            Text(
+                cameraPermissionDenied
+                    ? L10n.text("未开启相机权限", "Camera Permission Denied")
+                    : L10n.text("当前设备无可用物理相机", "No Physical Camera Available")
+            )
+            .font(.title3.weight(.semibold))
 
-            Text(cameraPermissionDenied
-                 ? "请前往 iOS 系统设置开启相机权限，或直接从相册图片/链接导入二维码。"
-                 : "你仍可以直接从相册截图中识别二维码，或粘贴 otpauth:// 与 Google 迁移链接导入。")
+            Text(
+                cameraPermissionDenied
+                    ? L10n.text(
+                        "请前往 iOS 系统设置开启相机权限，或直接从相册图片/链接导入二维码。",
+                        "Enable Camera access in iOS Settings, or import QR codes directly from Photos or a URI."
+                    )
+                    : L10n.text(
+                        "你仍可以直接从相册截图中识别二维码，或粘贴 otpauth:// 与 Google 迁移链接导入。",
+                        "You can still detect QR codes from screenshots in Photos, or paste otpauth:// and Google migration URIs."
+                    )
+            )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -234,13 +246,13 @@ struct CameraQRScannerSheet: View {
         defer { selectedPhotoItem = nil }
         guard let data = try? await item.loadTransferable(type: Data.self),
               let uiImage = UIImage(data: data) else {
-            errorMessage = "无法读取所选图片"
+            errorMessage = L10n.text("无法读取所选图片", "Unable to load the selected photo")
             return
         }
 
         let codes = QRCodeUtility.detectQRCodes(in: uiImage)
         guard !codes.isEmpty else {
-            errorMessage = "未在图片中检测到二维码，请确认截图清晰完整"
+            errorMessage = L10n.text("未在图片中检测到二维码，请确认截图清晰完整", "No QR code detected in the image. Please ensure the screenshot is clear.")
             return
         }
 
@@ -252,7 +264,7 @@ struct CameraQRScannerSheet: View {
         }
 
         guard !collected.isEmpty else {
-            errorMessage = "检测到二维码，但内容不是有效的 2FA otpauth 链接"
+            errorMessage = L10n.text("检测到二维码，但内容不是有效的 2FA otpauth 链接", "QR code detected, but it does not contain a valid 2FA otpauth URI")
             return
         }
 

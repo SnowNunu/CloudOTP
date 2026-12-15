@@ -14,15 +14,15 @@ enum CloudSyncState: Equatable {
     var title: String {
         switch self {
         case .activeIdle:
-            return "CloudKit 已就绪"
+            return L10n.text("CloudKit 已就绪", "CloudKit Ready")
         case .syncing(let detail):
             return detail
         case .synced:
-            return "iCloud 已同步"
+            return L10n.text("iCloud 已同步", "iCloud Synced")
         case .localOnly:
-            return "本地存储模式"
+            return L10n.text("本地存储模式", "Local Storage Mode")
         case .error:
-            return "同步受限"
+            return L10n.text("同步受限", "Sync Limited")
         }
     }
 
@@ -54,7 +54,9 @@ enum CloudSyncState: Equatable {
 final class CloudSyncManager: ObservableObject {
     static let shared = CloudSyncManager()
 
-    @Published private(set) var syncState: CloudSyncState = .localOnly("正在检测 iCloud 状态…")
+    @Published private(set) var syncState: CloudSyncState = .localOnly(
+        L10n.text("正在检测 iCloud 状态…", "Checking iCloud status…")
+    )
     @Published private(set) var lastSyncDate: Date?
     @Published private(set) var isICloudAccountSignedIn: Bool = false
     @Published private(set) var isICloudDriveAvailable: Bool = false
@@ -110,11 +112,17 @@ final class CloudSyncManager: ObservableObject {
         // 安全回退到本地持久化数据库（例如模拟器未登录 Apple ID 或个人免费证书未启用 CloudKit 容器）
         isUsingCloudKitContainer = false
         if !isCloudSyncEnabledByUser {
-            syncState = .localOnly("已在设置中暂停 CloudKit 自动同步")
+            syncState = .localOnly(L10n.text("已在设置中暂停 CloudKit 自动同步", "CloudKit auto-sync is paused in settings"))
         } else if !isICloudAccountSignedIn {
-            syncState = .localOnly("当前设备未登录 iCloud，数据安全保存在本机（仍可导出加密备份）")
+            syncState = .localOnly(L10n.text(
+                "当前设备未登录 iCloud，数据安全保存在本机（仍可导出加密备份）",
+                "Not signed in to iCloud. Data is safely stored locally (encrypted backups remain available)."
+            ))
         } else {
-            syncState = .localOnly("待配置 Apple 开发者 CloudKit 容器权限，当前使用本地数据库 + 文件加密备份")
+            syncState = .localOnly(L10n.text(
+                "待配置 Apple 开发者 CloudKit 容器权限，当前使用本地数据库 + 文件加密备份",
+                "Configure Apple Developer CloudKit container to enable live sync; currently using local DB + encrypted backups."
+            ))
         }
 
         let localConfig = ModelConfiguration(
@@ -155,18 +163,21 @@ final class CloudSyncManager: ObservableObject {
         do {
             try context.save()
         } catch {
-            syncState = .error("本地保存失败：\(error.localizedDescription)")
+            syncState = .error(L10n.text("本地保存失败：\(error.localizedDescription)", "Local save failed: \(error.localizedDescription)"))
             return
         }
 
         guard isUsingCloudKitContainer else {
             if !isICloudAccountSignedIn {
-                syncState = .localOnly("设备未登录 iCloud 账号，请前往系统设置登录或使用文件加密备份")
+                syncState = .localOnly(L10n.text(
+                    "设备未登录 iCloud 账号，请前往系统设置登录或使用文件加密备份",
+                    "Not signed in to iCloud. Sign in via Settings or use encrypted file backups."
+                ))
             }
             return
         }
 
-        syncState = .syncing("正在与 CloudKit 同步…")
+        syncState = .syncing(L10n.text("正在与 CloudKit 同步…", "Syncing with CloudKit…"))
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             if case .syncing = self.syncState {
@@ -248,19 +259,19 @@ final class CloudSyncManager: ObservableObject {
         if event.endDate == nil {
             switch event.type {
             case .setup:
-                syncState = .syncing("正在初始化 CloudKit 容器…")
+                syncState = .syncing(L10n.text("正在初始化 CloudKit 容器…", "Initializing CloudKit container…"))
             case .import:
-                syncState = .syncing("正在从 iCloud 同步数据…")
+                syncState = .syncing(L10n.text("正在从 iCloud 同步数据…", "Downloading changes from iCloud…"))
             case .export:
-                syncState = .syncing("正在上传变更到 iCloud…")
+                syncState = .syncing(L10n.text("正在上传变更到 iCloud…", "Uploading changes to iCloud…"))
             @unknown default:
-                syncState = .syncing("正在同步…")
+                syncState = .syncing(L10n.text("正在同步…", "Syncing…"))
             }
             return
         }
 
         if let error = event.error {
-            syncState = .error("iCloud 同步异常：\(error.localizedDescription)")
+            syncState = .error(L10n.text("iCloud 同步异常：\(error.localizedDescription)", "iCloud sync error: \(error.localizedDescription)"))
         } else {
             recordSuccessfulSync(at: event.endDate ?? Date())
         }

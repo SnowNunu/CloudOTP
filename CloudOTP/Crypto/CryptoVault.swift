@@ -26,15 +26,15 @@ enum CryptoVault {
         var errorDescription: String? {
             switch self {
             case .keyDerivationFailed:
-                return "密钥派生失败"
+                return L10n.text("密钥派生失败", "Key derivation failed")
             case .encryptionFailed:
-                return "AES-256-GCM 加密失败"
+                return L10n.text("AES-256-GCM 加密失败", "AES-256-GCM encryption failed")
             case .decryptionFailed, .invalidPassword:
-                return "密码错误或加密数据已损坏，无法解密"
+                return L10n.text("密码错误或加密数据已损坏，无法解密", "Incorrect password or corrupted encrypted data")
             case .vaultLocked:
-                return "端到端加密保险箱已锁定，请先输入主密码解锁"
+                return L10n.text("端到端加密保险箱已锁定，请先输入主密码解锁", "E2EE vault is locked. Please unlock with your master password first")
             case .corruptedPayload:
-                return "加密数据包格式无效"
+                return L10n.text("加密数据包格式无效", "Invalid encrypted payload format")
             }
         }
     }

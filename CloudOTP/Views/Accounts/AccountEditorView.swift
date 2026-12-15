@@ -137,9 +137,13 @@ struct AccountEditorView: View {
                                 .foregroundStyle(Color.accentColor)
                         }
                     } else if !secret.isEmpty {
-                        Text((try? Base32.decode(secret)) == nil ? "密钥需为有效的 Base32 字符（A-Z 与 2-7）" : "")
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        Text(
+                            (try? Base32.decode(secret)) == nil
+                                ? L10n.text("密钥需为有效的 Base32 字符（A-Z 与 2-7）", "Secret must contain valid Base32 characters (A–Z and 2–7)")
+                                : ""
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.red)
                     }
 
                     if editingAccount == nil {
@@ -151,9 +155,17 @@ struct AccountEditorView: View {
                 } header: {
                     Text("安全密钥 (Secret)")
                 } footer: {
-                    Text(vaultManager.isMasterPasswordEnabled
-                         ? "保存时将使用你的主密码派生密钥进行 AES-256-GCM 零知识加密。"
-                         : "保存时将使用 Keychain 对称密钥进行 AES-256-GCM 加密存储。")
+                    Text(
+                        vaultManager.isMasterPasswordEnabled
+                            ? L10n.text(
+                                "保存时将使用你的主密码派生密钥进行 AES-256-GCM 零知识加密。",
+                                "Encrypted with your master password derived key using zero-knowledge AES-256-GCM."
+                            )
+                            : L10n.text(
+                                "保存时将使用 Keychain 对称密钥进行 AES-256-GCM 加密存储。",
+                                "Encrypted at rest with AES-256-GCM using a Keychain-protected symmetric key."
+                            )
+                    )
                 }
 
                 Section("图标与主题色") {
@@ -231,7 +243,11 @@ struct AccountEditorView: View {
                         .lineLimit(2...4)
                 }
             }
-            .navigationTitle(editingAccount == nil ? "添加 2FA 账号" : "编辑账号")
+            .navigationTitle(
+                editingAccount == nil
+                    ? L10n.text("添加 2FA 账号", "Add 2FA Account")
+                    : L10n.text("编辑账号", "Edit Account")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

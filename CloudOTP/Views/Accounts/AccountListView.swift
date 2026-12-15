@@ -29,8 +29,22 @@ struct AccountListView: View {
             }
     }
 
+    private enum CategoryFilter: Hashable {
+        case all
+        case favorites
+        case folder(String)
+
+        var displayLabel: String {
+            switch self {
+            case .all: return L10n.text("全部", "All")
+            case .favorites: return L10n.text("收藏", "Favorites")
+            case .folder(let name): return name
+            }
+        }
+    }
+
     @State private var searchText: String = ""
-    @State private var selectedFilter: String = "全部"
+    @State private var selectedFilter: CategoryFilter = .all
     @State private var copiedAccountID: UUID?
     @State private var toastMessage: String?
 
@@ -41,18 +55,18 @@ struct AccountListView: View {
     @State private var accountPendingDeletion: OTPAccount?
     @State private var selectedPhotoItem: PhotosPickerItem?
 
-    private var allFolders: [String] {
-        let distinct = Set(accounts.map(\.folder).filter { !$0.isEmpty })
-        return ["全部", "收藏"] + distinct.sorted()
+    private var allFolders: [CategoryFilter] {
+        let distinct = Set(accounts.map(\.folder).filter { !$0.isEmpty }).sorted()
+        return [.all, .favorites] + distinct.map { CategoryFilter.folder($0) }
     }
 
     private var filteredAccounts: [OTPAccount] {
         accounts.filter { account in
             let matchesFolder: Bool = {
                 switch selectedFilter {
-                case "全部": return true
-                case "收藏": return account.isFavorite
-                default: return account.folder == selectedFilter
+                case .all: return true
+                case .favorites: return account.isFavorite
+                case .folder(let folderName): return account.folder == folderName
                 }
             }()
 
@@ -229,11 +243,11 @@ struct AccountListView: View {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            if tag == "收藏" {
+                            if tag == .favorites {
                                 Image(systemName: "star.fill")
                                     .font(.caption2)
                             }
-                            Text(tag)
+                            Text(tag.displayLabel)
                                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                         }
                         .padding(.horizontal, 14)
@@ -394,7 +408,10 @@ struct AccountListView: View {
         ClipboardHelper.copyOTPCode(code)
         withAnimation(.snappy) {
             copiedAccountID = account.accountID
-            toastMessage = "已复制 \(account.displayTitle) 验证码 \(OTPGenerator.formatCode(code))（30 秒后自动清除）"
+            toastMessage = L10n.text(
+                "已复制 \(account.displayTitle) 验证码 \(OTPGenerator.formatCode(code))（30 秒后自动清除）",
+                "Copied \(account.displayTitle) code \(OTPGenerator.formatCode(code)) (auto-clears in 30s)"
+            )
         }
 
         let targetID = account.accountID
@@ -432,7 +449,7 @@ struct AccountListView: View {
 
     private func pasteFromClipboard() {
         guard let clip = UIPasteboard.general.string, !clip.isEmpty else {
-            showToast("剪贴板为空，请先复制 otpauth:// 链接")
+            showToast(L10n.text("剪贴板为空，请先复制 otpauth:// 链接", "Clipboard is empty. Copy an otpauth:// link first."))
             return
         }
         do {
@@ -447,7 +464,7 @@ struct AccountListView: View {
         defer { selectedPhotoItem = nil }
         guard let data = try? await item.loadTransferable(type: Data.self),
               let image = UIImage(data: data) else {
-            showToast("无法读取图片")
+            showToast(L10n.text("无法读取图片", "Unable to read image"))
             return
         }
 
@@ -460,7 +477,7 @@ struct AccountListView: View {
         }
 
         if imported.isEmpty {
-            showToast("未在所选图片中识别到有效的 2FA 二维码")
+            showToast(L10n.text("未在所选图片中识别到有效的 2FA 二维码", "No valid 2FA QR code found in the selected photo"))
         } else {
             importPayloads(imported)
         }
@@ -491,9 +508,15 @@ struct AccountListView: View {
         }
 
         if skippedCount > 0 {
-            showToast("已导入 \(addedCount) 个账号（跳过 \(skippedCount) 个重复项）")
+            showToast(L10n.text(
+                "已导入 \(addedCount) 个账号（跳过 \(skippedCount) 个重复项）",
+                "Imported \(addedCount) account(s) (\(skippedCount) duplicate(s) skipped)"
+            ))
         } else {
-            showToast("成功导入 \(addedCount) 个 2FA 账号")
+            showToast(L10n.text(
+                "成功导入 \(addedCount) 个 2FA 账号",
+                "Successfully imported \(addedCount) 2FA account(s)"
+            ))
         }
     }
 
@@ -503,21 +526,21 @@ struct AccountListView: View {
                 issuer: "GitHub",
                 accountName: "dev@icloud.com",
                 secret: "JBSWY3DPEHPK3PXP",
-                folder: "开发",
+                folder: L10n.text("开发", "Dev"),
                 isFavorite: true
             ),
             OTPAccountPayload(
                 issuer: "Google",
                 accountName: "personal@gmail.com",
                 secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
-                folder: "个人"
+                folder: L10n.text("个人", "Personal")
             ),
             OTPAccountPayload(
                 issuer: "Cloudflare",
                 accountName: "ops@company.io",
                 secret: "MZXW6YTBOI======",
                 algorithm: .sha256,
-                folder: "工作"
+                folder: L10n.text("工作", "Work")
             ),
             OTPAccountPayload(
                 issuer: "AWS",
@@ -525,7 +548,7 @@ struct AccountListView: View {
                 secret: "ORSXG5A=",
                 digits: 6,
                 period: 30,
-                folder: "云服务"
+                folder: L10n.text("云服务", "Cloud")
             )
         ]
         importPayloads(samples)

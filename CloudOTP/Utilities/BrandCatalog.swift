@@ -30,7 +30,7 @@ enum BrandCatalog {
         BrandStyle(id: "telegram", name: "Telegram", hexColor: "#26A5E4", symbolName: "paperplane.fill", keywords: ["telegram"]),
         BrandStyle(id: "vercel", name: "Vercel", hexColor: "#111827", symbolName: "triangle.fill", keywords: ["vercel", "netlify", "supabase"]),
         BrandStyle(id: "dropbox", name: "Dropbox", hexColor: "#0061FF", symbolName: "shippingbox.fill", keywords: ["dropbox", "1password", "bitwarden"]),
-        BrandStyle(id: "alibaba", name: "阿里云", hexColor: "#FF6A00", symbolName: "server.rack", keywords: ["aliyun", "alibaba", "阿里云", "腾讯云", "tencent"])
+        BrandStyle(id: "alibaba", name: "Alibaba Cloud", hexColor: "#FF6A00", symbolName: "server.rack", keywords: ["aliyun", "alibaba", "阿里云", "腾讯云", "tencent"])
     ]
 
     static let selectableColors: [String] = [
@@ -47,9 +47,11 @@ enum BrandCatalog {
         "person.crop.circle.fill", "server.rack", "sparkles", "paperplane.fill"
     ]
 
-    static let defaultFolders: [String] = [
-        "个人", "工作", "开发", "金融", "社交", "云服务"
-    ]
+    static var defaultFolders: [String] {
+        L10n.isEnglish
+            ? ["Personal", "Work", "Dev", "Finance", "Social", "Cloud"]
+            : ["个人", "工作", "开发", "金融", "社交", "云服务"]
+    }
 
     /// 根据服务商名称自动匹配推荐配色与图标
     static func match(for issuer: String, accountName: String = "") -> (hex: String, symbol: String) {

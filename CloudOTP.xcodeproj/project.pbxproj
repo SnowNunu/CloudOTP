@@ -25,7 +25,6 @@
 		A10000062D00000100000001 /* Exceptions for "CloudOTP" folder in "CloudOTP" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				CloudOTP.entitlements,
 				Info.plist,
 			);
 			target = A10000032D00000100000001 /* CloudOTP */;
@@ -157,11 +156,11 @@
 				};
 			};
 			buildConfigurationList = A10000152D00000100000001 /* Build configuration list for PBXProject "CloudOTP" */;
-			developmentRegion = zh_CN;
+			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
-				zh_CN,
+				"zh-Hans",
 				Base,
 			);
 			mainGroup = A100000B2D00000100000001;

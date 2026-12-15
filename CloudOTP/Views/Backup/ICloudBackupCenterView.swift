@@ -97,13 +97,13 @@ struct ICloudBackupCenterView: View {
                 Button("开启自动备份") {
                     let trimmed = autoBackupPasswordInput.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard trimmed.count >= 4 else {
-                        errorAlertMessage = "自动备份密码至少需要 4 个字符"
+                        errorAlertMessage = L10n.text("自动备份密码至少需要 4 个字符", "Auto-backup password must be at least 4 characters")
                         return
                     }
                     backupService.configureAutoBackup(password: trimmed)
                     autoBackupPasswordInput = ""
                     backupService.performAutoBackupIfEnabled(accounts: decryptedPayloads)
-                    showBanner("已开启 iCloud 自动加密备份")
+                    showBanner(L10n.text("已开启 iCloud 自动加密备份", "iCloud automatic encrypted backup enabled"))
                 }
                 Button("取消", role: .cancel) {
                     autoBackupPasswordInput = ""
@@ -160,9 +160,9 @@ struct ICloudBackupCenterView: View {
             ) { result in
                 switch result {
                 case .success:
-                    showBanner("文件已成功导出")
+                    showBanner(L10n.text("文件已成功导出", "File exported successfully"))
                 case .failure(let error):
-                    errorAlertMessage = "导出失败：\(error.localizedDescription)"
+                    errorAlertMessage = L10n.text("导出失败：\(error.localizedDescription)", "Export failed: \(error.localizedDescription)")
                 }
             }
             .alert("操作提示", isPresented: Binding(
@@ -209,7 +209,9 @@ struct ICloudBackupCenterView: View {
 
             LabeledContent("系统 iCloud 登录状态") {
                 Label(
-                    syncManager.isICloudAccountSignedIn ? "已登录" : "未登录",
+                    syncManager.isICloudAccountSignedIn
+                        ? L10n.text("已登录", "Signed In")
+                        : L10n.text("未登录", "Not Signed In"),
                     systemImage: syncManager.isICloudAccountSignedIn ? "checkmark.circle.fill" : "minus.circle"
                 )
                 .font(.subheadline)
@@ -217,15 +219,23 @@ struct ICloudBackupCenterView: View {
             }
 
             LabeledContent("CloudKit 数据库通道") {
-                Text(syncManager.isUsingCloudKitContainer ? "私有库实时同步" : "本地持久化库")
-                    .font(.subheadline)
-                    .foregroundStyle(syncManager.isUsingCloudKitContainer ? .primary : .secondary)
+                Text(
+                    syncManager.isUsingCloudKitContainer
+                        ? L10n.text("私有库实时同步", "Private DB Live Sync")
+                        : L10n.text("本地持久化库", "Local Persistent Store")
+                )
+                .font(.subheadline)
+                .foregroundStyle(syncManager.isUsingCloudKitContainer ? .primary : .secondary)
             }
 
             LabeledContent("密钥云端保护级别") {
-                Text(vaultManager.isMasterPasswordEnabled ? "主密码零知识 E2EE" : "AES-256-GCM 加密")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.accentColor)
+                Text(
+                    vaultManager.isMasterPasswordEnabled
+                        ? L10n.text("主密码零知识 E2EE", "Zero-Knowledge E2EE")
+                        : L10n.text("AES-256-GCM 加密", "AES-256-GCM Encrypted")
+                )
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.accentColor)
             }
 
             Button {
@@ -247,7 +257,10 @@ struct ICloudBackupCenterView: View {
         Section {
             Button {
                 guard !decryptedPayloads.isEmpty else {
-                    errorAlertMessage = "当前没有可备份的账号（或主密码保险箱尚未解锁）"
+                    errorAlertMessage = L10n.text(
+                        "当前没有可备份的账号（或主密码保险箱尚未解锁）",
+                        "No accounts available to back up (or the master password vault is locked)"
+                    )
                     return
                 }
                 backupPassword = ""
@@ -318,7 +331,7 @@ struct ICloudBackupCenterView: View {
                                 Text(item.createdAt.formatted(date: .numeric, time: .standard))
                                     .font(.subheadline.weight(.medium))
 
-                                Text(item.location.rawValue)
+                                Text(item.location.displayName)
                                     .font(.caption2.weight(.semibold))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -403,7 +416,7 @@ struct ICloudBackupCenterView: View {
 
             Button {
                 guard !decryptedPayloads.isEmpty else {
-                    errorAlertMessage = "暂无可导出的账号"
+                    errorAlertMessage = L10n.text("暂无可导出的账号", "No accounts available to export")
                     return
                 }
                 exportPassword = ""
@@ -414,7 +427,7 @@ struct ICloudBackupCenterView: View {
 
             Button {
                 guard !decryptedPayloads.isEmpty else {
-                    errorAlertMessage = "暂无可导出的账号"
+                    errorAlertMessage = L10n.text("暂无可导出的账号", "No accounts available to export")
                     return
                 }
                 showGoogleMigrationQRSheet = true
@@ -437,7 +450,7 @@ struct ICloudBackupCenterView: View {
                     LabeledContent("文件名", value: snapshot.fileName)
                     LabeledContent("创建时间", value: snapshot.createdAt.formatted(date: .abbreviated, time: .standard))
                     if let count = snapshot.accountCount {
-                        LabeledContent("包含账号数", value: "\(count) 个")
+                        LabeledContent("包含账号数", value: L10n.text("\(count) 个", "\(count)"))
                     }
                     if let device = snapshot.deviceName {
                         LabeledContent("来源设备", value: device)
@@ -451,9 +464,17 @@ struct ICloudBackupCenterView: View {
                 Section {
                     Toggle("覆盖当前所有本地账号", isOn: $replaceExistingOnRestore)
                 } footer: {
-                    Text(replaceExistingOnRestore
-                         ? "警告：将清空现有账号并完全替换为该备份中的账号。"
-                         : "默认采用智能合并模式：仅导入不重复的新账号，不会删除现有数据。")
+                    Text(
+                        replaceExistingOnRestore
+                            ? L10n.text(
+                                "警告：将清空现有账号并完全替换为该备份中的账号。",
+                                "Warning: Existing accounts will be cleared and replaced by this backup."
+                            )
+                            : L10n.text(
+                                "默认采用智能合并模式：仅导入不重复的新账号，不会删除现有数据。",
+                                "Smart merge mode: only new non-duplicate accounts are added without deleting existing data."
+                            )
+                    )
                 }
             }
             .navigationTitle("恢复加密备份")
@@ -540,7 +561,7 @@ struct ICloudBackupCenterView: View {
 
     private func performManualSnapshot() async {
         guard backupPassword == confirmBackupPassword else {
-            errorAlertMessage = "两次输入的备份密码不一致"
+            errorAlertMessage = L10n.text("两次输入的备份密码不一致", "Backup passwords do not match")
             return
         }
         do {
@@ -551,7 +572,10 @@ struct ICloudBackupCenterView: View {
             )
             backupPassword = ""
             confirmBackupPassword = ""
-            showBanner("加密备份已创建（保存至\(item.location.rawValue)）")
+            showBanner(L10n.text(
+                "加密备份已创建（保存至\(item.location.displayName)）",
+                "Encrypted backup created (saved to \(item.location.displayName))"
+            ))
         } catch {
             errorAlertMessage = error.localizedDescription
         }
@@ -561,7 +585,11 @@ struct ICloudBackupCenterView: View {
         do {
             let data = try Data(contentsOf: snapshot.fileURL)
             let restoredPayloads = try backupService.decryptBackupData(data, password: restorePassword)
-            applyImportedPayloads(restoredPayloads, replaceAll: replaceExistingOnRestore, sourceName: "加密快照")
+            applyImportedPayloads(
+                restoredPayloads,
+                replaceAll: replaceExistingOnRestore,
+                sourceName: L10n.text("加密快照", "Encrypted Snapshot")
+            )
             snapshotToRestore = nil
             restorePassword = ""
         } catch {
@@ -580,7 +608,7 @@ struct ICloudBackupCenterView: View {
                 if accessed { url.stopAccessingSecurityScopedResource() }
             }
             guard let data = try? Data(contentsOf: url) else {
-                errorAlertMessage = "无法读取所选文件数据"
+                errorAlertMessage = L10n.text("无法读取所选文件数据", "Unable to read the selected file")
                 return
             }
             completeFileImport(data: data, password: nil)
@@ -625,11 +653,14 @@ struct ICloudBackupCenterView: View {
 
         try? modelContext.save()
         if replaceAll {
-            showBanner("已从\(sourceName)完整恢复 \(added) 个账号")
+            showBanner(L10n.text("已从\(sourceName)完整恢复 \(added) 个账号", "Restored \(added) account(s) from \(sourceName)"))
         } else if skipped > 0 {
-            showBanner("从\(sourceName)导入 \(added) 个账号（跳过 \(skipped) 个重复项）")
+            showBanner(L10n.text(
+                "从\(sourceName)导入 \(added) 个账号（跳过 \(skipped) 个重复项）",
+                "Imported \(added) account(s) from \(sourceName) (\(skipped) duplicate(s) skipped)"
+            ))
         } else {
-            showBanner("从\(sourceName)成功导入 \(added) 个账号")
+            showBanner(L10n.text("从\(sourceName)成功导入 \(added) 个账号", "Imported \(added) account(s) from \(sourceName)"))
         }
     }
 

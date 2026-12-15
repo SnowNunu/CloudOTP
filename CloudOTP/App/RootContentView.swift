@@ -9,6 +9,7 @@ struct RootContentView: View {
     @EnvironmentObject private var lockManager: AppLockManager
     @EnvironmentObject private var vaultManager: VaultKeyManager
     @EnvironmentObject private var backupService: CloudBackupService
+    @EnvironmentObject private var localizationManager: LocalizationManager
 
     @Query
     private var rawAccounts: [OTPAccount]
@@ -106,7 +107,10 @@ struct RootContentView: View {
                 let payloads = try OTPURIParser.parseAny(url.absoluteString)
                 let added = mergePayloads(payloads)
                 selectedTab = 0
-                externalImportAlertMessage = "通过链接成功导入 \(added) 个 2FA 账号"
+                externalImportAlertMessage = L10n.text(
+                    "通过链接成功导入 \(added) 个 2FA 账号",
+                    "Successfully imported \(added) 2FA account(s) from link"
+                )
             } catch {
                 externalImportAlertMessage = error.localizedDescription
             }
@@ -120,7 +124,7 @@ struct RootContentView: View {
                 if accessed { url.stopAccessingSecurityScopedResource() }
             }
             guard let data = try? Data(contentsOf: url) else {
-                externalImportAlertMessage = "无法读取外部备份文件"
+                externalImportAlertMessage = L10n.text("无法读取外部备份文件", "Unable to read external backup file")
                 return
             }
             importExternalFileData(data, password: nil)
@@ -132,7 +136,10 @@ struct RootContentView: View {
             let result = try MultiFormatImporterExporter.importFromData(data, password: password)
             let added = mergePayloads(result.payloads)
             selectedTab = 0
-            externalImportAlertMessage = "已从\(result.detectedFormatName)导入 \(added) 个账号"
+            externalImportAlertMessage = L10n.text(
+                "已从\(result.detectedFormatName)导入 \(added) 个账号",
+                "Imported \(added) account(s) from \(result.detectedFormatName)"
+            )
         } catch let MultiFormatImporterExporter.TransferError.passwordRequired(fmt) {
             pendingExternalFormatName = fmt
             pendingExternalEncryptedData = data

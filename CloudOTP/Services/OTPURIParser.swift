@@ -12,15 +12,18 @@ enum OTPURIParser {
         var errorDescription: String? {
             switch self {
             case .invalidURI:
-                return "无效的二维码或 otpauth 链接"
+                return L10n.text("无效的二维码或 otpauth 链接", "Invalid QR code or otpauth URI")
             case .unsupportedScheme(let scheme):
-                return "不支持的协议头：“\(scheme)”（仅支持 otpauth:// 与 otpauth-migration://）"
+                return L10n.text(
+                    "不支持的协议头：“\(scheme)”（仅支持 otpauth:// 与 otpauth-migration://）",
+                    "Unsupported URI scheme \"\(scheme)\" (only otpauth:// and otpauth-migration:// are supported)"
+                )
             case .missingSecret:
-                return "链接中缺少 secret 密钥参数"
+                return L10n.text("链接中缺少 secret 密钥参数", "Missing 'secret' parameter in URI")
             case .invalidSecret:
-                return "链接中的 Base32 密钥格式无效"
+                return L10n.text("链接中的 Base32 密钥格式无效", "Invalid Base32 secret format in URI")
             case .malformedMigrationPayload:
-                return "Google Authenticator 迁移数据包解析失败"
+                return L10n.text("Google Authenticator 迁移数据包解析失败", "Failed to decode Google Authenticator migration payload")
             }
         }
     }
@@ -47,7 +50,7 @@ enum OTPURIParser {
                 // 兼容直接粘贴纯 Base32 密钥的快捷场景
                 results.append(
                     OTPAccountPayload(
-                        issuer: "快速导入账号",
+                        issuer: L10n.text("快速导入账号", "Imported Account"),
                         accountName: "",
                         secret: line
                     )

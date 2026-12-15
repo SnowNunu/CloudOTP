@@ -206,11 +206,39 @@ final class CloudOTPTests: XCTestCase {
         )
         let imported = try MultiFormatImporterExporter.importFromData(exported2FAS)
 
-        XCTAssertEqual(imported.detectedFormatName, "2FAS 备份")
+        XCTAssertTrue(["2FAS 备份", "2FAS Backup"].contains(imported.detectedFormatName))
         XCTAssertEqual(imported.payloads.count, 1)
         XCTAssertEqual(imported.payloads[0].issuer, "OpenAI")
         XCTAssertEqual(imported.payloads[0].accountName, "team@openai.com")
         XCTAssertEqual(imported.payloads[0].secret, "JBSWY3DPEHPK3PXP")
         XCTAssertEqual(imported.payloads[0].folder, "工作")
+    }
+
+    // MARK: - 6. Bilingual Localization (zh-Hans & en) Tests
+
+    func testBilingualLocalizationBundlesAndSwitching() throws {
+        let previous = LocalizationManager.shared.selectedLanguage
+        defer { LocalizationManager.shared.selectedLanguage = previous }
+
+        // 验证编译产物中包含 en 与 zh-Hans 语言包
+        let enBundlePath = try XCTUnwrap(Bundle.main.path(forResource: "en", ofType: "lproj"))
+        let zhBundlePath = try XCTUnwrap(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj"))
+        let enBundle = try XCTUnwrap(Bundle(path: enBundlePath))
+        let zhBundle = try XCTUnwrap(Bundle(path: zhBundlePath))
+
+        XCTAssertEqual(enBundle.localizedString(forKey: "安全与设置", value: nil, table: nil), "Security & Settings")
+        XCTAssertEqual(enBundle.localizedString(forKey: "扫描二维码", value: nil, table: nil), "Scan QR Code")
+        XCTAssertEqual(zhBundle.localizedString(forKey: "安全与设置", value: nil, table: nil), "安全与设置")
+
+        // 验证应用内实时切换中英文逻辑
+        LocalizationManager.shared.selectedLanguage = .english
+        XCTAssertTrue(L10n.isEnglish)
+        XCTAssertEqual(OTPType.totp.displayName, "Time-based (TOTP)")
+        XCTAssertEqual(CloudSyncState.activeIdle.title, "CloudKit Ready")
+
+        LocalizationManager.shared.selectedLanguage = .zhHans
+        XCTAssertFalse(L10n.isEnglish)
+        XCTAssertEqual(OTPType.totp.displayName, "基于时间 (TOTP)")
+        XCTAssertEqual(CloudSyncState.activeIdle.title, "CloudKit 已就绪")
     }
 }

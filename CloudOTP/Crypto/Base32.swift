@@ -9,9 +9,12 @@ enum Base32 {
         var errorDescription: String? {
             switch self {
             case .emptyInput:
-                return "密钥不能为空"
+                return L10n.text("密钥不能为空", "Secret key cannot be empty")
             case .invalidCharacter(let char):
-                return "密钥包含无效的 Base32 字符：“\(char)”（仅允许 A-Z 和 2-7）"
+                return L10n.text(
+                    "密钥包含无效的 Base32 字符：“\(char)”（仅允许 A-Z 和 2-7）",
+                    "Invalid Base32 character \"\(char)\" (only A–Z and 2–7 are allowed)"
+                )
             }
         }
     }

@@ -23,8 +23,15 @@ struct CloudOTPBackupFile: Codable {
 /// 备份快照列表项
 struct BackupSnapshotItem: Identifiable, Equatable {
     enum Location: String {
-        case iCloudDrive = "iCloud 云盘"
-        case localDocuments = "本机备份"
+        case iCloudDrive
+        case localDocuments
+
+        var displayName: String {
+            switch self {
+            case .iCloudDrive: return L10n.text("iCloud 云盘", "iCloud Drive")
+            case .localDocuments: return L10n.text("本机备份", "On My Device")
+            }
+        }
     }
 
     let id: String
@@ -441,11 +448,11 @@ enum BackupError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .passwordTooShort:
-            return "备份加密密码至少需要 4 个字符"
+            return L10n.text("备份加密密码至少需要 4 个字符", "Backup password must be at least 4 characters")
         case .invalidFileFormat:
-            return "无法识别的备份文件格式"
+            return L10n.text("无法识别的备份文件格式", "Unrecognized backup file format")
         case .notDownloadedYet:
-            return "该备份正在从 iCloud 云盘下载，请稍候重试"
+            return L10n.text("该备份正在从 iCloud 云盘下载，请稍候重试", "This backup is downloading from iCloud Drive. Please try again shortly.")
         }
     }
 }

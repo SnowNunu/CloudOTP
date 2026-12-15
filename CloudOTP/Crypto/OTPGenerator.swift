@@ -10,8 +10,8 @@ enum OTPType: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .totp: return "基于时间 (TOTP)"
-        case .hotp: return "基于计数 (HOTP)"
+        case .totp: return L10n.text("基于时间 (TOTP)", "Time-based (TOTP)")
+        case .hotp: return L10n.text("基于计数 (HOTP)", "Counter-based (HOTP)")
         }
     }
 

@@ -6,6 +6,7 @@ struct SecuritySettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var lockManager: AppLockManager
     @EnvironmentObject private var vaultManager: VaultKeyManager
+    @EnvironmentObject private var localizationManager: LocalizationManager
 
     @Query
     private var rawAccounts: [OTPAccount]
@@ -36,6 +37,7 @@ struct SecuritySettingsView: View {
                     }
                 }
 
+                languagePreferencesSection
                 biometricAppLockSection
                 privacyProtectionSection
                 masterPasswordE2EESection
@@ -71,6 +73,20 @@ struct SecuritySettingsView: View {
     }
 
     // MARK: - Sections
+
+    private var languagePreferencesSection: some View {
+        Section {
+            Picker(selection: $localizationManager.selectedLanguage) {
+                ForEach(AppLanguage.allCases) { lang in
+                    Text(lang.displayName).tag(lang)
+                }
+            } label: {
+                Label("界面语言", systemImage: "globe")
+            }
+        } header: {
+            Text("语言偏好")
+        }
+    }
 
     private var biometricAppLockSection: some View {
         Section {
@@ -136,13 +152,25 @@ struct SecuritySettingsView: View {
                     .foregroundStyle(vaultManager.isMasterPasswordEnabled ? .green : Color.accentColor)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(vaultManager.isMasterPasswordEnabled ? "主密码零知识加密已开启" : "主密码零知识加密未开启")
-                        .font(.subheadline.weight(.semibold))
-                    Text(vaultManager.isMasterPasswordEnabled
-                         ? "所有同步至 CloudKit 的密钥均由你的主密码 PBKDF2 独立加密"
-                         : "开启后，即使 Apple iCloud 云端也无法获知你的 2FA 密钥种子")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        vaultManager.isMasterPasswordEnabled
+                            ? L10n.text("主密码零知识加密已开启", "Zero-Knowledge Master Password Enabled")
+                            : L10n.text("主密码零知识加密未开启", "Zero-Knowledge Master Password Off")
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    Text(
+                        vaultManager.isMasterPasswordEnabled
+                            ? L10n.text(
+                                "所有同步至 CloudKit 的密钥均由你的主密码 PBKDF2 独立加密",
+                                "All secrets synced to CloudKit are encrypted solely with your PBKDF2 master key"
+                            )
+                            : L10n.text(
+                                "开启后，即使 Apple iCloud 云端也无法获知你的 2FA 密钥种子",
+                                "When enabled, not even Apple iCloud can read your 2FA secret seeds"
+                            )
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
             .padding(.vertical, 4)
@@ -193,7 +221,7 @@ struct SecuritySettingsView: View {
             LabeledContent("应用版本", value: "1.0.0 (Build 1)")
             LabeledContent("支持算法", value: "TOTP (RFC 6238) / HOTP (RFC 4226)")
             LabeledContent("加密标准", value: "AES-256-GCM + PBKDF2-SHA256")
-            LabeledContent("云同步引擎", value: "CloudKit + iCloud Drive 双引擎")
+            LabeledContent("云同步引擎", value: L10n.text("CloudKit + iCloud Drive 双引擎", "CloudKit + iCloud Drive Dual Engine"))
         }
     }
 
@@ -267,7 +295,7 @@ struct SecuritySettingsView: View {
             newMasterPassword = ""
             confirmMasterPassword = ""
             showEnableMasterSheet = false
-            showSuccess("已开启主密码零知识端到端加密")
+            showSuccess(L10n.text("已开启主密码零知识端到端加密", "Zero-knowledge master password E2EE enabled"))
         } catch {
             alertMessage = error.localizedDescription
         }
@@ -285,7 +313,7 @@ struct SecuritySettingsView: View {
             newMasterPassword = ""
             confirmMasterPassword = ""
             showChangeMasterSheet = false
-            showSuccess("主密码已更新并完成全量密钥重加密")
+            showSuccess(L10n.text("主密码已更新并完成全量密钥重加密", "Master password updated and all secrets re-encrypted"))
         } catch {
             alertMessage = error.localizedDescription
         }
@@ -299,7 +327,7 @@ struct SecuritySettingsView: View {
             )
             try modelContext.save()
             currentMasterPassword = ""
-            showSuccess("已关闭主密码加密模式")
+            showSuccess(L10n.text("已关闭主密码加密模式", "Master password encryption disabled"))
         } catch {
             alertMessage = error.localizedDescription
         }

@@ -105,7 +105,7 @@ final class OTPAccount {
     var displayTitle: String {
         if !issuer.isEmpty { return issuer }
         if !accountName.isEmpty { return accountName }
-        return "未命名账号"
+        return L10n.text("未命名账号", "Unnamed Account")
     }
 
     /// 展示副标题
