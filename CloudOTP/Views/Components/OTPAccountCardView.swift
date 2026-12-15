@@ -1,0 +1,254 @@
+import SwiftUI
+
+/// 单张 2FA 验证码卡片（支持点击一键复制、隐私遮罩、即将过期下组码预览与 HOTP 步进）
+struct OTPAccountCardView: View {
+    let account: OTPAccount
+    let decryptedSecret: String?
+    let currentDate: Date
+    let hideCodeByDefault: Bool
+    let isCopiedRecently: Bool
+    let onCopy: (String) -> Void
+    let onIncrementHOTP: () -> Void
+    let onEdit: () -> Void
+    let onToggleFavorite: () -> Void
+    let onShowQR: () -> Void
+    let onDelete: () -> Void
+
+    @State private var isRevealedTemporarily = false
+
+    private var accentColor: Color {
+        Color(hex: account.accentHex)
+    }
+
+    private var snapshot: OTPSnapshot? {
+        guard let decryptedSecret else { return nil }
+        return OTPGenerator.snapshot(
+            base32Secret: decryptedSecret,
+            type: account.otpType,
+            algorithm: account.algorithm,
+            digits: account.digits,
+            period: account.period,
+            counter: UInt64(max(0, account.counter)),
+            at: currentDate
+        )
+    }
+
+    private var shouldMaskCode: Bool {
+        hideCodeByDefault && !isRevealedTemporarily
+    }
+
+    private var maskedDisplay: String {
+        account.digits == 8 ? "•••• ••••" : "••• •••"
+    }
+
+    var body: some View {
+        Button {
+            handleCardTap()
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                // 顶部：品牌图标 + 服务商名称 + 收藏星标 / 文件夹标签
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(accentColor.gradient)
+                            .frame(width: 42, height: 42)
+
+                        Image(systemName: account.iconName)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(account.displayTitle)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+
+                            if account.isFavorite {
+                                Image(systemName: "star.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.yellow)
+                            }
+                        }
+
+                        Text(account.displaySubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    if !account.folder.isEmpty {
+                        Text(account.folder)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(accentColor)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule()
+                                    .fill(accentColor.opacity(0.12))
+                            )
+                    }
+                }
+
+                // 中下部：大号验证码 + 倒计时圆环或 HOTP 刷新按钮
+                HStack(alignment: .center) {
+                    if let snapshot {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text(shouldMaskCode ? maskedDisplay : snapshot.formattedCode)
+                                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(
+                                        isCopiedRecently
+                                            ? Color.green
+                                            : (snapshot.remainingSeconds <= 5 && account.otpType == .totp ? Color.red : Color.primary)
+                                    )
+                                    .contentTransition(.numericText())
+                                    .animation(.snappy(duration: 0.25), value: snapshot.formattedCode)
+
+                                if isCopiedRecently {
+                                    Label("已复制", systemImage: "checkmark.circle.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.green)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
+
+                            // 剩余不足 7 秒时展示下一周期预览验证码
+                            if account.otpType == .totp,
+                               !shouldMaskCode,
+                               snapshot.remainingSeconds <= 7,
+                               let nextFormatted = snapshot.formattedNextCode {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.right.circle.fill")
+                                        .font(.caption2)
+                                    Text("下一组 \(nextFormatted)")
+                                        .font(.caption.monospacedDigit())
+                                }
+                                .foregroundStyle(.secondary)
+                            } else if account.otpType == .hotp {
+                                Text("计数器 #\(account.counter)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        Label("需输入主密码解锁密钥", systemImage: "lock.fill")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.orange)
+                            .padding(.vertical, 6)
+                    }
+
+                    Spacer()
+
+                    if snapshot != nil {
+                        switch account.otpType {
+                        case .totp:
+                            CountdownRingView(
+                                remainingSeconds: snapshot?.remainingSeconds ?? 30,
+                                progress: snapshot?.progress ?? 1.0
+                            )
+                        case .hotp:
+                            Button {
+                                onIncrementHOTP()
+                            } label: {
+                                Image(systemName: "arrow.clockwise.circle.fill")
+                                    .font(.system(size: 32))
+                                    .foregroundStyle(accentColor)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("生成下一个 HOTP 验证码")
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(
+                                isCopiedRecently ? Color.green.opacity(0.55) : Color.primary.opacity(0.05),
+                                lineWidth: isCopiedRecently ? 1.5 : 1
+                            )
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if let snapshot {
+                Button {
+                    onCopy(snapshot.code)
+                } label: {
+                    Label("复制当前验证码", systemImage: "doc.on.doc")
+                }
+
+                if let next = snapshot.nextCode, account.otpType == .totp {
+                    Button {
+                        onCopy(next)
+                    } label: {
+                        Label("复制下一组验证码", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+            }
+
+            if hideCodeByDefault {
+                Button {
+                    withAnimation { isRevealedTemporarily.toggle() }
+                } label: {
+                    Label(isRevealedTemporarily ? "隐藏验证码" : "显示验证码", systemImage: isRevealedTemporarily ? "eye.slash" : "eye")
+                }
+            }
+
+            Button {
+                onToggleFavorite()
+            } label: {
+                Label(account.isFavorite ? "取消收藏" : "设为收藏", systemImage: account.isFavorite ? "star.slash" : "star")
+            }
+
+            Button {
+                onEdit()
+            } label: {
+                Label("编辑账号信息", systemImage: "pencil")
+            }
+
+            Button {
+                onShowQR()
+            } label: {
+                Label("展示迁移二维码", systemImage: "qrcode")
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label("删除账号", systemImage: "trash")
+            }
+        }
+    }
+
+    private func handleCardTap() {
+        if hideCodeByDefault && !isRevealedTemporarily {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isRevealedTemporarily = true
+            }
+            // 8 秒后自动恢复遮罩
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isRevealedTemporarily = false
+                }
+            }
+            return
+        }
+
+        if let code = snapshot?.code {
+            onCopy(code)
+        }
+    }
+}
