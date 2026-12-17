@@ -33,8 +33,13 @@ final class VaultKeyManager: ObservableObject {
         data: SHA256.hash(data: Data("com.cloudotp.authenticator.cloudkit.transport.v1".utf8))
     )
 
-    private var activeMasterKey: SymmetricKey?
+    private var activeMasterKey: SymmetricKey? {
+        didSet {
+            secretCache.removeAll()
+        }
+    }
     private let defaultKey: SymmetricKey
+    private var secretCache: [UUID: (updatedAt: Date, secret: String)] = [:]
 
     private init() {
         self.defaultKey = KeychainService.shared.loadOrCreateDefaultKey()
@@ -109,32 +114,47 @@ final class VaultKeyManager: ObservableObject {
             account.encryptionMode = .keychainKey
         }
         account.updatedAt = Date()
+        secretCache[account.accountID] = (account.updatedAt, sanitized)
     }
 
-    /// 解密 `OTPAccount` 的 Base32 密钥
+    /// 解密 `OTPAccount` 的 Base32 密钥（带内存缓存，避免滚动/刷新时重复 AES-GCM 解密）
     func decryptSecret(for account: OTPAccount) -> String? {
+        if account.encryptionMode == .masterPassword && activeMasterKey == nil {
+            return nil
+        }
+        if let cached = secretCache[account.accountID], cached.updatedAt == account.updatedAt {
+            return cached.secret
+        }
+
+        let resolved: String?
         switch account.encryptionMode {
         case .masterPassword:
-            guard let masterKey = activeMasterKey,
-                  let cipher = account.encryptedSecret,
-                  let plain = try? CryptoVault.open(cipher, using: masterKey) else {
-                return nil
+            if let masterKey = activeMasterKey,
+               let cipher = account.encryptedSecret,
+               let plain = try? CryptoVault.open(cipher, using: masterKey) {
+                resolved = String(data: plain, encoding: .utf8)
+            } else {
+                resolved = nil
             }
-            return String(data: plain, encoding: .utf8)
 
         case .keychainKey:
             if let cipher = account.encryptedSecret,
                let plain = try? CryptoVault.open(cipher, using: defaultKey),
                let secret = String(data: plain, encoding: .utf8) {
-                return secret
+                resolved = secret
+            } else if let fallback = account.cloudFallbackCipher,
+                      let plain = try? CryptoVault.open(fallback, using: Self.builtInCloudSyncKey),
+                      let secret = String(data: plain, encoding: .utf8) {
+                resolved = secret
+            } else {
+                resolved = nil
             }
-            if let fallback = account.cloudFallbackCipher,
-               let plain = try? CryptoVault.open(fallback, using: Self.builtInCloudSyncKey),
-               let secret = String(data: plain, encoding: .utf8) {
-                return secret
-            }
-            return nil
         }
+
+        if let resolved {
+            secretCache[account.accountID] = (account.updatedAt, resolved)
+        }
+        return resolved
     }
 
     /// 将 `OTPAccount` 转换为包含解密后密钥的 `OTPAccountPayload`

@@ -18,6 +18,21 @@
         }
       }
     },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "CloudOTP"
+          }
+        }
+      }
+    },
+    "CloudOTP Encrypted Backup" : {
+
+    },
     "NSCameraUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {

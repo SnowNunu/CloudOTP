@@ -1,7 +1,9 @@
 import Foundation
 import SwiftData
 import CoreData
+import CloudKit
 import Combine
+import os
 
 /// CloudKit 实时同步状态
 enum CloudSyncState: Equatable {
@@ -47,6 +49,11 @@ enum CloudSyncState: Equatable {
             return false
         }
     }
+
+    var isError: Bool {
+        if case .error = self { return true }
+        return false
+    }
 }
 
 /// SwiftData + CloudKit 容器生命周期与同步事件监控服务
@@ -54,10 +61,32 @@ enum CloudSyncState: Equatable {
 final class CloudSyncManager: ObservableObject {
     static let shared = CloudSyncManager()
 
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.cloudotp.authenticator",
+        category: "CloudSync"
+    )
+
+    static var expectedCloudKitContainerID: String {
+        "iCloud.\(Bundle.main.bundleIdentifier ?? "com.cloudotp.authenticator")"
+    }
+
+    static var buildCloudEnvironmentLabel: String {
+        #if DEBUG
+        return "Development"
+        #else
+        return "Production"
+        #endif
+    }
+
     @Published private(set) var syncState: CloudSyncState = .localOnly(
         L10n.text("正在检测 iCloud 状态…", "Checking iCloud status…")
     )
     @Published private(set) var lastSyncDate: Date?
+    @Published private(set) var lastImportDate: Date?
+    @Published private(set) var lastExportDate: Date?
+    @Published private(set) var hasCompletedImportThisSession: Bool = false
+    @Published private(set) var lastSyncError: String?
+    @Published private(set) var isCheckingStatus: Bool = false
     @Published private(set) var isICloudAccountSignedIn: Bool = false
     @Published private(set) var isICloudDriveAvailable: Bool = false
     @Published private(set) var isUsingCloudKitContainer: Bool = false
@@ -70,15 +99,24 @@ final class CloudSyncManager: ObservableObject {
     private enum Keys {
         static let cloudSyncEnabled = "cloudotp.sync.cloudkit_enabled_v1"
         static let lastSyncTimestamp = "cloudotp.sync.last_sync_timestamp_v1"
+        static let lastImportTimestamp = "cloudotp.sync.last_import_timestamp_v1"
+        static let lastExportTimestamp = "cloudotp.sync.last_export_timestamp_v1"
     }
 
     private var cancellables = Set<AnyCancellable>()
+    private var activeEvents: [UUID: NSPersistentCloudKitContainer.EventType] = [:]
 
     private init() {
         let enabled = UserDefaults.standard.object(forKey: Keys.cloudSyncEnabled) as? Bool ?? true
         self.isCloudSyncEnabledByUser = enabled
         if let ts = UserDefaults.standard.object(forKey: Keys.lastSyncTimestamp) as? TimeInterval {
             self.lastSyncDate = Date(timeIntervalSince1970: ts)
+        }
+        if let ts = UserDefaults.standard.object(forKey: Keys.lastImportTimestamp) as? TimeInterval {
+            self.lastImportDate = Date(timeIntervalSince1970: ts)
+        }
+        if let ts = UserDefaults.standard.object(forKey: Keys.lastExportTimestamp) as? TimeInterval {
+            self.lastExportDate = Date(timeIntervalSince1970: ts)
         }
         refreshICloudEnvironmentStatus()
         observeCloudEvents()
@@ -88,6 +126,7 @@ final class CloudSyncManager: ObservableObject {
     func makeModelContainer() -> ModelContainer {
         let schema = Schema([OTPAccount.self])
         refreshICloudEnvironmentStatus()
+        var cloudInitFailureReason: String?
 
         if isCloudSyncEnabledByUser && isICloudAccountSignedIn {
             let cloudConfig = ModelConfiguration(
@@ -98,14 +137,21 @@ final class CloudSyncManager: ObservableObject {
                 cloudKitDatabase: .automatic
             )
 
-            if let container = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
+            do {
+                let container = try ModelContainer(for: schema, configurations: [cloudConfig])
                 isUsingCloudKitContainer = true
-                if let lastSyncDate {
-                    syncState = .synced(lastSyncDate)
-                } else {
-                    syncState = .activeIdle
-                }
+                // 启动时仅标记为已就绪，等待本轮真实 CloudKit import 完成后再切换为 .synced
+                syncState = .activeIdle
+                Self.logger.info(
+                    "Initialized CloudKit ModelContainer: container=\(Self.expectedCloudKitContainerID, privacy: .public) env=\(Self.buildCloudEnvironmentLabel, privacy: .public) hasLastSync=\(self.lastSyncDate != nil)"
+                )
                 return container
+            } catch {
+                cloudInitFailureReason = error.localizedDescription
+                let nsError = error as NSError
+                Self.logger.error(
+                    "Failed to initialize CloudKit ModelContainer: domain=\(nsError.domain, privacy: .public) code=\(nsError.code) desc=\(nsError.localizedDescription, privacy: .public) userInfo=\(String(describing: nsError.userInfo), privacy: .public)"
+                )
             }
         }
 
@@ -117,6 +163,11 @@ final class CloudSyncManager: ObservableObject {
             syncState = .localOnly(L10n.text(
                 "当前设备未登录 iCloud，数据安全保存在本机（仍可导出加密备份）",
                 "Not signed in to iCloud. Data is safely stored locally (encrypted backups remain available)."
+            ))
+        } else if let cloudInitFailureReason {
+            syncState = .localOnly(L10n.text(
+                "CloudKit 容器初始化失败，已回退本地库：\(cloudInitFailureReason)",
+                "CloudKit container init failed; using local DB: \(cloudInitFailureReason)"
             ))
         } else {
             syncState = .localOnly(L10n.text(
@@ -136,6 +187,10 @@ final class CloudSyncManager: ObservableObject {
         do {
             return try ModelContainer(for: schema, configurations: [localConfig])
         } catch {
+            let nsError = error as NSError
+            Self.logger.fault(
+                "Failed to initialize local ModelContainer, falling back to in-memory store: domain=\(nsError.domain, privacy: .public) code=\(nsError.code) desc=\(nsError.localizedDescription, privacy: .public)"
+            )
             // 极端情况下内存兜底防止启动崩溃
             let fallback = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             return try! ModelContainer(for: schema, configurations: [fallback])
@@ -155,16 +210,27 @@ final class CloudSyncManager: ObservableObject {
         }
     }
 
-    /// 手动触发 iCloud KVS 同步与本地上下文保存以推送 CloudKit 变更
+    /// 保存本地变更、刷新 iCloud KVS 并检查 CloudKit 账户状态
+    /// 注意：SwiftData / NSPersistentCloudKitContainer 不提供强制立即拉取的公开 API，
+    /// 真实同步结果由 `eventChangedNotification` 回调驱动，此处不会伪造“已同步”状态。
     func triggerManualSync(context: ModelContext) {
         refreshICloudEnvironmentStatus()
         NSUbiquitousKeyValueStore.default.synchronize()
 
-        do {
-            try context.save()
-        } catch {
-            syncState = .error(L10n.text("本地保存失败：\(error.localizedDescription)", "Local save failed: \(error.localizedDescription)"))
-            return
+        if context.hasChanges {
+            do {
+                try context.save()
+                Self.logger.info("Saved pending local ModelContext changes for CloudKit export.")
+            } catch {
+                let message = L10n.text(
+                    "本地保存失败：\(error.localizedDescription)",
+                    "Local save failed: \(error.localizedDescription)"
+                )
+                lastSyncError = error.localizedDescription
+                syncState = .error(message)
+                Self.logger.error("Local context save failed during manual sync: \(error.localizedDescription, privacy: .public)")
+                return
+            }
         }
 
         guard isUsingCloudKitContainer else {
@@ -177,12 +243,63 @@ final class CloudSyncManager: ObservableObject {
             return
         }
 
-        syncState = .syncing(L10n.text("正在与 CloudKit 同步…", "Syncing with CloudKit…"))
+        isCheckingStatus = true
+        Self.logger.info(
+            "Checking CloudKit account status: container=\(Self.expectedCloudKitContainerID, privacy: .public) env=\(Self.buildCloudEnvironmentLabel, privacy: .public)"
+        )
+
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            if case .syncing = self.syncState {
-                let now = Date()
-                self.recordSuccessfulSync(at: now)
+            defer { self.isCheckingStatus = false }
+            do {
+                let status = try await CKContainer.default().accountStatus()
+                Self.logger.info("CloudKit account status: \(status.rawValue)")
+                switch status {
+                case .available:
+                    self.isICloudAccountSignedIn = true
+                    if self.activeEvents.isEmpty && !self.syncState.isError {
+                        if self.hasCompletedImportThisSession, let lastSync = self.lastSyncDate {
+                            self.syncState = .synced(lastSync)
+                        } else {
+                            self.syncState = .activeIdle
+                        }
+                    }
+                case .noAccount:
+                    self.isICloudAccountSignedIn = false
+                    self.syncState = .localOnly(L10n.text(
+                        "设备未登录 iCloud 账号，请前往系统设置登录",
+                        "Not signed in to iCloud. Please sign in via Settings."
+                    ))
+                case .restricted:
+                    self.syncState = .error(L10n.text(
+                        "iCloud 账户受限（可能被家长控制或 MDM 禁用）",
+                        "iCloud account is restricted (parental controls or MDM)."
+                    ))
+                case .couldNotDetermine:
+                    self.syncState = .error(L10n.text(
+                        "无法确定 iCloud 账户状态，请检查网络与 Apple ID 登录状态",
+                        "Could not determine iCloud account status. Check network and Apple ID."
+                    ))
+                case .temporarilyUnavailable:
+                    self.syncState = .error(L10n.text(
+                        "iCloud 服务暂时不可用，请稍后重试",
+                        "iCloud is temporarily unavailable. Please try again later."
+                    ))
+                @unknown default:
+                    self.syncState = .error(L10n.text(
+                        "未知的 iCloud 账户状态（\(status.rawValue)）",
+                        "Unknown iCloud account status (\(status.rawValue))."
+                    ))
+                }
+            } catch {
+                let nsError = error as NSError
+                Self.logger.error(
+                    "CloudKit accountStatus check failed: domain=\(nsError.domain, privacy: .public) code=\(nsError.code) desc=\(nsError.localizedDescription, privacy: .public)"
+                )
+                self.lastSyncError = nsError.localizedDescription
+                self.syncState = .error(L10n.text(
+                    "检查 CloudKit 状态失败：\(nsError.localizedDescription)",
+                    "Failed to check CloudKit status: \(nsError.localizedDescription)"
+                ))
             }
         }
     }
@@ -255,13 +372,16 @@ final class CloudSyncManager: ObservableObject {
         }
 
         isUsingCloudKitContainer = true
+        let labels = eventTypeLabels(event.type)
 
         if event.endDate == nil {
+            activeEvents[event.identifier] = event.type
+            Self.logger.info("CloudKit event started: id=\(event.identifier.uuidString, privacy: .public) type=\(labels.log, privacy: .public)")
             switch event.type {
             case .setup:
                 syncState = .syncing(L10n.text("正在初始化 CloudKit 容器…", "Initializing CloudKit container…"))
             case .import:
-                syncState = .syncing(L10n.text("正在从 iCloud 同步数据…", "Downloading changes from iCloud…"))
+                syncState = .syncing(L10n.text("正在从 iCloud 下载数据…", "Downloading changes from iCloud…"))
             case .export:
                 syncState = .syncing(L10n.text("正在上传变更到 iCloud…", "Uploading changes to iCloud…"))
             @unknown default:
@@ -270,16 +390,80 @@ final class CloudSyncManager: ObservableObject {
             return
         }
 
+        activeEvents.removeValue(forKey: event.identifier)
+        let endDate = event.endDate ?? Date()
+
         if let error = event.error {
-            syncState = .error(L10n.text("iCloud 同步异常：\(error.localizedDescription)", "iCloud sync error: \(error.localizedDescription)"))
-        } else {
-            recordSuccessfulSync(at: event.endDate ?? Date())
+            let nsError = error as NSError
+            Self.logger.error(
+                "CloudKit event failed: id=\(event.identifier.uuidString, privacy: .public) type=\(labels.log, privacy: .public) domain=\(nsError.domain, privacy: .public) code=\(nsError.code) desc=\(nsError.localizedDescription, privacy: .public) userInfo=\(String(describing: nsError.userInfo), privacy: .public)"
+            )
+            lastSyncError = nsError.localizedDescription
+            syncState = .error(L10n.text(
+                "iCloud \(labels.zh)异常：\(nsError.localizedDescription)",
+                "iCloud \(labels.en) error: \(nsError.localizedDescription)"
+            ))
+            return
+        }
+
+        Self.logger.info(
+            "CloudKit event succeeded: id=\(event.identifier.uuidString, privacy: .public) type=\(labels.log, privacy: .public) succeeded=\(event.succeeded)"
+        )
+        lastSyncError = nil
+
+        switch event.type {
+        case .setup:
+            // setup 成功仅代表容器就绪，不代表已从云端拉取数据
+            if activeEvents.isEmpty {
+                if hasCompletedImportThisSession, let lastSync = lastSyncDate {
+                    syncState = .synced(lastSync)
+                } else {
+                    syncState = .activeIdle
+                }
+            }
+        case .import:
+            hasCompletedImportThisSession = true
+            lastImportDate = endDate
+            UserDefaults.standard.set(endDate.timeIntervalSince1970, forKey: Keys.lastImportTimestamp)
+            recordSuccessfulSync(at: endDate, updateState: activeEvents.isEmpty)
+        case .export:
+            lastExportDate = endDate
+            UserDefaults.standard.set(endDate.timeIntervalSince1970, forKey: Keys.lastExportTimestamp)
+            // 仅在本轮已完成至少一次 import 后才更新为“已同步”，避免新安装时被空 export 误报
+            if hasCompletedImportThisSession {
+                recordSuccessfulSync(at: endDate, updateState: activeEvents.isEmpty)
+            } else if activeEvents.isEmpty {
+                syncState = .activeIdle
+            }
+        @unknown default:
+            if activeEvents.isEmpty {
+                if hasCompletedImportThisSession, let lastSync = lastSyncDate {
+                    syncState = .synced(lastSync)
+                } else {
+                    syncState = .activeIdle
+                }
+            }
         }
     }
 
-    private func recordSuccessfulSync(at date: Date) {
+    private func eventTypeLabels(_ type: NSPersistentCloudKitContainer.EventType) -> (log: String, zh: String, en: String) {
+        switch type {
+        case .setup:
+            return ("setup", "初始化", "setup")
+        case .import:
+            return ("import", "下载", "import")
+        case .export:
+            return ("export", "上传", "export")
+        @unknown default:
+            return ("unknown", "同步", "sync")
+        }
+    }
+
+    private func recordSuccessfulSync(at date: Date, updateState: Bool = true) {
         lastSyncDate = date
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: Keys.lastSyncTimestamp)
-        syncState = .synced(date)
+        if updateState {
+            syncState = .synced(date)
+        }
     }
 }

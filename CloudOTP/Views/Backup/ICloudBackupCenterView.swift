@@ -178,30 +178,74 @@ struct ICloudBackupCenterView: View {
 
     // MARK: - 1. CloudKit 实时同步卡片
 
+    private var syncStatusTintColor: Color {
+        switch syncManager.syncState {
+        case .error:
+            return .red
+        case .synced:
+            return .green
+        case .activeIdle, .syncing:
+            return .blue
+        case .localOnly:
+            return Color.accentColor
+        }
+    }
+
     private var cloudKitSyncSection: some View {
         Section {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(syncManager.syncState.isCloudActive ? Color.green.opacity(0.15) : Color.accentColor.opacity(0.14))
+                        .fill(syncStatusTintColor.opacity(0.15))
                         .frame(width: 44, height: 44)
                     Image(systemName: syncManager.syncState.symbolName)
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(syncManager.syncState.isCloudActive ? .green : Color.accentColor)
+                        .foregroundStyle(syncStatusTintColor)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(syncManager.syncState.title)
                         .font(.headline)
 
-                    if let lastSync = syncManager.lastSyncDate {
-                        Text("上次同步：\(lastSync.formatted(date: .abbreviated, time: .standard))")
+                    switch syncManager.syncState {
+                    case .error(let message):
+                        Text(message)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else if case .localOnly(let reason) = syncManager.syncState {
+                            .foregroundStyle(.red)
+                    case .localOnly(let reason):
                         Text(reason)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    case .synced(let date):
+                        Text(L10n.text(
+                            "上次同步：\(date.formatted(date: .abbreviated, time: .standard))",
+                            "Last synced: \(date.formatted(date: .abbreviated, time: .standard))"
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    case .activeIdle:
+                        if let lastSync = syncManager.lastSyncDate {
+                            Text(L10n.text(
+                                "等待本轮云端拉取 · 上次成功：\(lastSync.formatted(date: .abbreviated, time: .standard))",
+                                "Waiting for import · Last synced: \(lastSync.formatted(date: .abbreviated, time: .standard))"
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        } else {
+                            Text(L10n.text(
+                                "等待 CloudKit 完成首次云端拉取…",
+                                "Waiting for initial CloudKit import…"
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    case .syncing:
+                        Text(L10n.text(
+                            "正在等待 CloudKit 返回结果…",
+                            "Waiting for CloudKit response…"
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -228,6 +272,33 @@ struct ICloudBackupCenterView: View {
                 .foregroundStyle(syncManager.isUsingCloudKitContainer ? .primary : .secondary)
             }
 
+            if syncManager.isUsingCloudKitContainer {
+                LabeledContent(L10n.text("CloudKit 容器", "CloudKit Container")) {
+                    Text("\(CloudSyncManager.expectedCloudKitContainerID) (\(CloudSyncManager.buildCloudEnvironmentLabel))")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+
+                LabeledContent(L10n.text("上次云端下载 (Import)", "Last Import")) {
+                    Text(
+                        syncManager.lastImportDate?.formatted(date: .abbreviated, time: .standard)
+                            ?? L10n.text("尚未完成", "Not yet completed")
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(syncManager.lastImportDate != nil ? Color.secondary : Color.orange)
+                }
+
+                LabeledContent(L10n.text("上次云端上传 (Export)", "Last Export")) {
+                    Text(
+                        syncManager.lastExportDate?.formatted(date: .abbreviated, time: .standard)
+                            ?? L10n.text("暂无记录", "None yet")
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+            }
+
             LabeledContent("密钥云端保护级别") {
                 Text(
                     vaultManager.isMasterPasswordEnabled
@@ -242,8 +313,16 @@ struct ICloudBackupCenterView: View {
                 syncManager.triggerManualSync(context: modelContext)
                 Task { await backupService.refreshSnapshots() }
             } label: {
-                Label("立即检查并同步 iCloud", systemImage: "arrow.triangle.2.circlepath")
+                HStack {
+                    Label("立即检查并同步 iCloud", systemImage: "arrow.triangle.2.circlepath")
+                    Spacer()
+                    if syncManager.isCheckingStatus {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                }
             }
+            .disabled(syncManager.isCheckingStatus)
         } header: {
             Text("CloudKit 多端实时同步")
         } footer: {

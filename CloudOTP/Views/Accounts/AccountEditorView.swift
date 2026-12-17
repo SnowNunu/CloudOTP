@@ -287,8 +287,16 @@ struct AccountEditorView: View {
                             hasCustomizedStyle = true
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: brand.symbolName)
-                                    .font(.caption.weight(.semibold))
+                                if let assetName = brand.assetName {
+                                    Image(assetName)
+                                        .renderingMode(.template)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 13, height: 13)
+                                } else {
+                                    Image(systemName: brand.symbolName)
+                                        .font(.caption.weight(.semibold))
+                                }
                                 Text(brand.name)
                                     .font(.caption.weight(.medium))
                             }

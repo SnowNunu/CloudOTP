@@ -53,6 +53,7 @@ struct AccountListView: View {
     @State private var editingAccount: OTPAccount?
     @State private var qrSharePayload: OTPAccountPayload?
     @State private var accountPendingDeletion: OTPAccount?
+    @State private var showPhotoPicker = false
     @State private var selectedPhotoItem: PhotosPickerItem?
 
     private var allFolders: [CategoryFilter] {
@@ -89,26 +90,24 @@ struct AccountListView: View {
                     if accounts.isEmpty {
                         emptyStateView
                     } else {
-                        TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: 14) {
-                                    syncStatusHeaderPill
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                syncStatusHeaderPill
 
-                                    if allFolders.count > 2 || accounts.contains(where: \.isFavorite) {
-                                        folderFilterChips
-                                    }
-
-                                    if filteredAccounts.isEmpty {
-                                        ContentUnavailableView.search(text: searchText)
-                                            .padding(.top, 40)
-                                    } else {
-                                        cardsGrid(at: timeline.date)
-                                    }
+                                if allFolders.count > 2 || accounts.contains(where: \.isFavorite) {
+                                    folderFilterChips
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.top, 8)
-                                .padding(.bottom, 90)
+
+                                if filteredAccounts.isEmpty {
+                                    ContentUnavailableView.search(text: searchText)
+                                        .padding(.top, 40)
+                                } else {
+                                    cardsGrid
+                                }
                             }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                            .padding(.bottom, 90)
                         }
                     }
                 }
@@ -185,6 +184,11 @@ struct AccountListView: View {
                     Text("删除“\(target.displayTitle)”后将同步从 iCloud 移除。建议确保已在对应网站关闭 2FA 或创建过加密备份。")
                 }
             }
+            .photosPicker(
+                isPresented: $showPhotoPicker,
+                selection: $selectedPhotoItem,
+                matching: .images
+            )
             .onChange(of: selectedPhotoItem) { _, newItem in
                 guard let newItem else { return }
                 Task { await importFromPhoto(newItem) }
@@ -202,7 +206,11 @@ struct AccountListView: View {
         HStack(spacing: 8) {
             Image(systemName: syncManager.syncState.symbolName)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(syncManager.syncState.isCloudActive ? .green : .secondary)
+                .foregroundStyle(
+                    syncManager.syncState.isError
+                        ? .red
+                        : (syncManager.syncState.isCloudActive ? .green : .secondary)
+                )
 
             Text(syncManager.syncState.title)
                 .font(.caption.weight(.medium))
@@ -265,41 +273,50 @@ struct AccountListView: View {
     }
 
     @ViewBuilder
-    private func cardsGrid(at currentDate: Date) -> some View {
-        let columns: [GridItem] = horizontalSizeClass == .regular
-            ? [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
-            : [GridItem(.flexible())]
-
-        LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(filteredAccounts) { account in
-                OTPAccountCardView(
-                    account: account,
-                    decryptedSecret: vaultManager.decryptSecret(for: account),
-                    currentDate: currentDate,
-                    hideCodeByDefault: lockManager.hideCodesByDefault,
-                    isCopiedRecently: copiedAccountID == account.accountID,
-                    onCopy: { code in
-                        copyCode(code, for: account)
-                    },
-                    onIncrementHOTP: {
-                        incrementHOTPCounter(for: account)
-                    },
-                    onEdit: {
-                        editingAccount = account
-                    },
-                    onToggleFavorite: {
-                        toggleFavorite(account)
-                    },
-                    onShowQR: {
-                        if let payload = vaultManager.makePayload(from: account) {
-                            qrSharePayload = payload
-                        }
-                    },
-                    onDelete: {
-                        accountPendingDeletion = account
-                    }
-                )
+    private var cardsGrid: some View {
+        if horizontalSizeClass == .regular {
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
+                spacing: 12
+            ) {
+                accountCards
             }
+        } else {
+            LazyVStack(spacing: 12) {
+                accountCards
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var accountCards: some View {
+        ForEach(filteredAccounts) { account in
+            OTPAccountCardView(
+                account: account,
+                decryptedSecret: vaultManager.decryptSecret(for: account),
+                hideCodeByDefault: lockManager.hideCodesByDefault,
+                isCopiedRecently: copiedAccountID == account.accountID,
+                onCopy: { code in
+                    copyCode(code, for: account)
+                },
+                onIncrementHOTP: {
+                    incrementHOTPCounter(for: account)
+                },
+                onEdit: {
+                    editingAccount = account
+                },
+                onToggleFavorite: {
+                    toggleFavorite(account)
+                },
+                onShowQR: {
+                    if let payload = vaultManager.makePayload(from: account) {
+                        qrSharePayload = payload
+                    }
+                },
+                onDelete: {
+                    accountPendingDeletion = account
+                }
+            )
         }
     }
 
@@ -311,7 +328,9 @@ struct AccountListView: View {
                 Label("扫描二维码 / Google 转移码", systemImage: "qrcode.viewfinder")
             }
 
-            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+            Button {
+                showPhotoPicker = true
+            } label: {
                 Label("从相册图片识别二维码", systemImage: "photo.on.rectangle")
             }
 
